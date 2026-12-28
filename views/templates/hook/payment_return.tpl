@@ -37,10 +37,10 @@
                                     <strong>{l s='Pago' mod='pagosuscriekp'} {$smarty.foreach.payments.iteration}</strong>
                                 </td>
                                 <td>
-                                    <span class="amount">{displayPrice price=$payment.amount}</span>
+                                    <span class="amount">{$payment.amount_formatted nofilter}</span>
                                 </td>
                                 <td>
-                                    {dateFormat date=$payment.due_date full=0}
+                                    {$payment.due_date_formatted|escape:'html':'UTF-8'}
                                 </td>
                                 <td>
                                     {if $payment.paid}
@@ -57,11 +57,7 @@
                             <td colspan="3" class="text-right"><strong>{l s='Total:' mod='pagosuscriekp'}</strong></td>
                             <td>
                                 <strong class="total-amount">
-                                    {assign var="total" value=0}
-                                    {foreach from=$payments item=payment}
-                                        {assign var="total" value=$total+$payment.amount}
-                                    {/foreach}
-                                    {displayPrice price=$total}
+                                    {$total_formatted nofilter}
                                 </strong>
                             </td>
                         </tr>

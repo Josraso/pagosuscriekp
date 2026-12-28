@@ -16,7 +16,7 @@
     <div class="panel-body">
         <div class="row">
             <div class="col-md-12">
-                <a href="{$module_link|escape:'html':'UTF-8'}&viewsubscription={$subscription->id|intval}" 
+                <a href="{$module_link|escape:'html':'UTF-8'}" 
                    class="btn btn-primary btn-sm pull-right" target="_blank">
                     <i class="icon-external-link"></i>
                     {l s='Gestionar suscripción' mod='pagosuscriekp'}
@@ -44,11 +44,10 @@
                                     <strong>{$smarty.foreach.payments.iteration}</strong>
                                 </td>
                                 <td>
-                                    {displayPrice price=$payment.amount}
+                                    {$payment.amount_formatted nofilter}
                                 </td>
                                 <td>
-                                    {dateFormat date=$payment.due_date full=0}
-                                    {assign var="days_diff" value=0}
+                                    {$payment.due_date_formatted|escape:'html':'UTF-8'}
                                     {assign var="today" value=$smarty.now|date_format:"%Y-%m-%d"}
                                     {assign var="due" value=$payment.due_date}
                                     
@@ -71,7 +70,7 @@
                                 </td>
                                 <td>
                                     {if $payment.date_paid}
-                                        {dateFormat date=$payment.date_paid full=1}
+                                        {$payment.date_paid_formatted|escape:'html':'UTF-8'}
                                     {else}
                                         -
                                     {/if}
@@ -83,21 +82,13 @@
                         <tr>
                             <td colspan="5" class="text-right">
                                 <strong>{l s='Total suscripción:' mod='pagosuscriekp'}</strong>
-                                {assign var="total" value=0}
-                                {assign var="paid" value=0}
-                                {foreach from=$payments item=payment}
-                                    {assign var="total" value=$total+$payment.amount}
-                                    {if $payment.paid}
-                                        {assign var="paid" value=$paid+$payment.amount}
-                                    {/if}
-                                {/foreach}
-                                {displayPrice price=$total}
+                                {$total_formatted nofilter}
                                 <br>
                                 <strong>{l s='Pagado:' mod='pagosuscriekp'}</strong>
-                                <span style="color: #27ae60;">{displayPrice price=$paid}</span>
+                                <span style="color: #27ae60;">{$paid_formatted nofilter}</span>
                                 <br>
                                 <strong>{l s='Pendiente:' mod='pagosuscriekp'}</strong>
-                                <span style="color: #e74c3c;">{displayPrice price=$total-$paid}</span>
+                                <span style="color: #e74c3c;">{$pending_formatted nofilter}</span>
                             </td>
                         </tr>
                     </tfoot>

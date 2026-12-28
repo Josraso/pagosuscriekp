@@ -18,7 +18,7 @@ Titular de la cuenta:
 {bank_owner}
 
 Datos bancarios:
-{bank_details}
+{bank_details_txt}
 
 
 RECUERDA
@@ -36,4 +36,4 @@ El equipo de atención al cliente
 
 ---
 Este es un correo automático, por favor no respondas a este mensaje.
-© {date('Y')} Todos los derechos reservados
+© {year} Todos los derechos reservados
