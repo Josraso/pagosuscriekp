@@ -2,7 +2,7 @@
 <module>
     <name>pagosuscriekp</name>
     <displayName><![CDATA[Pago por Suscripción]]></displayName>
-    <version><![CDATA[1.1.0]]></version>
+    <version><![CDATA[1.1.1]]></version>
     <description><![CDATA[Permite a los clientes pagar mediante suscripción/fraccionamiento de pagos]]></description>
     <author><![CDATA[josra]]></author>
     <tab><![CDATA[payments_gateways]]></tab>

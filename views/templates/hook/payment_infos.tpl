@@ -104,6 +104,12 @@
     background: #f5f5f5;
 }
 
+.installments-table thead th,
+.installments-table tbody td strong,
+.installments-table .total-row td {
+    color: #000;
+}
+
 .installments-table .price {
     font-size: 16px;
     font-weight: bold;
@@ -120,10 +126,16 @@
 }
 
 .bank-details-preview .well {
-    background: white;
-    border: 1px solid #ddd;
+    background: #000;
+    color: #fff;
+    border: 1px solid #fff;
     padding: 15px;
     margin-top: 10px;
+}
+
+.bank-details-preview .well p,
+.bank-details-preview .well strong {
+    color: #fff;
 }
 
 .bank-details-preview .well p {

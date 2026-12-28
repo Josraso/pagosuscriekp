@@ -27,7 +27,7 @@ class PagoSuscriekp extends PaymentModule
     {
         $this->name = 'pagosuscriekp';
         $this->tab = 'payments_gateways';
-        $this->version = '1.1.0';
+        $this->version = '1.1.1';
         $this->author = 'josra';
         $this->need_instance = 0;
         $this->ps_versions_compliancy = array('min' => '1.7.0.0', 'max' => _PS_VERSION_);
