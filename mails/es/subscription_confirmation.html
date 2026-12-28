@@ -166,7 +166,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {payments_list}
+                    {payments_list_html}
                 </tbody>
             </table>
 
@@ -174,9 +174,7 @@
                 <h3>💳 Datos bancarios para realizar los pagos</h3>
                 <p><strong>Titular de la cuenta:</strong><br>{bank_owner}</p>
                 <p><strong>Datos bancarios:</strong><br>{bank_details}</p>
-                {if isset($bank_address) && $bank_address}
-                    <p><strong>Dirección:</strong><br>{bank_address}</p>
-                {/if}
+                {bank_address_html}
             </div>
 
             <div class="important-notice">
@@ -200,7 +198,7 @@
         <!-- Footer -->
         <div class="footer">
             <p>Este es un correo automático, por favor no respondas a este mensaje.</p>
-            <p>&copy; {date('Y')} Todos los derechos reservados</p>
+            <p>&copy; {year} Todos los derechos reservados</p>
         </div>
 
     </div>

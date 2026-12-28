@@ -1,7 +1,11 @@
 <?php
 /**
- * Controlador de validación del pago por suscripción
+ * Crea el pedido, la suscripción y sus cuotas
  */
+
+if (!defined('_PS_VERSION_')) {
+    exit;
+}
 
 class PagoSuscriekpValidationModuleFrontController extends ModuleFrontController
 {
@@ -44,128 +48,112 @@ class PagoSuscriekpValidationModuleFrontController extends ModuleFrontController
             Tools::redirect('index.php?controller=order&step=1');
         }
 
-        // Obtener el plan seleccionado
-        $id_plan = (int)Tools::getValue('id_plan');
+        // Recarga o doble clic: el pedido de este carrito ya existe
+        if ($cart->orderExists()) {
+            $id_order = (int) Db::getInstance()->getValue(
+                'SELECT `id_order` FROM `' . _DB_PREFIX_ . 'orders` WHERE `id_cart` = ' . (int) $cart->id . ' ORDER BY `id_order` DESC'
+            );
+            $this->redirectToConfirmation($cart, $id_order, $customer);
+        }
 
-        if (!$id_plan) {
-            $this->errors[] = $this->module->l('Plan de suscripción no válido', 'validation');
+        // El plan tiene que ser uno de los que se ofrecen para este carrito
+        $id_plan = (int) Tools::getValue('id_plan');
+        $plan = null;
+        foreach ($this->module->getAvailablePlansForCart($cart) as $available) {
+            if ((int) $available['id_plan'] === $id_plan) {
+                $plan = $available;
+            }
+        }
+        if (!$plan) {
+            $this->errors[] = $this->module->l('El plan seleccionado no está disponible para este carrito', 'validation');
             $this->redirectWithNotifications('index.php?controller=order&step=1');
         }
 
-        // Verificar que el plan existe y está activo
-        $plan = $this->getPlan($id_plan);
-
-        if (!$plan || !$plan['active']) {
-            $this->errors[] = $this->module->l('El plan seleccionado no está disponible', 'validation');
+        // Las cuotas se calculan antes de crear el pedido: si algo no cuadra, no queda un pedido a medias
+        $total = (float) $cart->getOrderTotal(true, Cart::BOTH);
+        $schedule = PagosuscriekpHelper::buildSchedule($this->module->getPlanInstallments($id_plan), $total, date('Y-m-d'));
+        if (!$schedule) {
+            $this->errors[] = $this->module->l('Este plan no se puede aplicar al importe del carrito', 'validation');
             $this->redirectWithNotifications('index.php?controller=order&step=1');
         }
 
-        // Obtener el importe total del carrito
-        $currency = $this->context->currency;
-        $total = (float)$cart->getOrderTotal(true, Cart::BOTH);
-
-        // Crear el pedido
-        $payment_method = 'Pago por suscripción - ' . $plan['name'];
-        
         $this->module->validateOrder(
-            (int)$cart->id,
-            (int)Configuration::get('PAGOSUSCRIEKP_ORDER_STATE'),
+            (int) $cart->id,
+            (int) Configuration::get('PAGOSUSCRIEKP_ORDER_STATE'),
             $total,
-            $payment_method,
+            'Pago por suscripción - ' . $plan['name'],
             null,
             array(),
-            (int)$currency->id,
+            (int) $cart->id_currency,
             false,
             $customer->secure_key
         );
 
-        $id_order = (int)$this->module->currentOrder;
-
+        $id_order = (int) $this->module->currentOrder;
         if (!$id_order) {
-            $this->errors[] = $this->module->l('Error al crear el pedido', 'validation');
+            $this->errors[] = $this->module->l('PrestaShop no ha podido crear el pedido. No se ha registrado ninguna cuota; vuelve a intentarlo.', 'validation');
             $this->redirectWithNotifications('index.php?controller=order&step=1');
         }
 
-        // Crear la suscripción
-        $subscription = new Subscription();
-        $subscription->id_order = $id_order;
-        $subscription->id_customer = (int)$customer->id;
-        $subscription->id_product = $plan['id_product'] ? (int)$plan['id_product'] : null;
-        $subscription->id_product_attribute = $plan['id_product_attribute'] ? (int)$plan['id_product_attribute'] : null;
-        $subscription->status = 'active';
-
-        if (!$subscription->add()) {
-            $this->errors[] = $this->module->l('Error al crear la suscripción', 'validation');
-            $this->redirectWithNotifications('index.php?controller=order&step=1');
+        // Con el pedido ya creado, un fallo aquí se registra pero no manda al cliente a repetir la compra
+        try {
+            $this->createSubscription($id_order, $plan, $schedule, $customer);
+        } catch (Exception $e) {
+            PrestaShopLogger::addLog('pagosuscriekp: el pedido ' . $id_order . ' se ha creado sin su suscripción completa: ' . $e->getMessage(), 3, null, 'Order', $id_order, true);
         }
 
-        // Crear los pagos basados en el plan
-        $order = new Order($id_order);
-        if (!$subscription->createPaymentsFromPlan($id_plan, $order->date_add)) {
-            $this->errors[] = $this->module->l('Error al crear los pagos de la suscripción', 'validation');
-            $this->redirectWithNotifications('index.php?controller=order&step=1');
-        }
+        $this->redirectToConfirmation($cart, $id_order, $customer);
+    }
 
-        // Enviar email de confirmación con los detalles de la suscripción
-        $this->sendSubscriptionConfirmationEmail($subscription, $customer, $order);
-
-        // Redireccionar a la página de confirmación
-        Tools::redirect('index.php?controller=order-confirmation&id_cart=' . (int)$cart->id 
-            . '&id_module=' . (int)$this->module->id 
-            . '&id_order=' . $id_order 
+    private function redirectToConfirmation($cart, $id_order, $customer)
+    {
+        Tools::redirect('index.php?controller=order-confirmation&id_cart=' . (int) $cart->id
+            . '&id_module=' . (int) $this->module->id
+            . '&id_order=' . (int) $id_order
             . '&key=' . $customer->secure_key);
     }
 
-    /**
-     * Obtener información del plan
-     */
-    private function getPlan($id_plan)
+    private function createSubscription($id_order, $plan, $schedule, $customer)
     {
-        $sql = 'SELECT * FROM `' . _DB_PREFIX_ . 'pagosuscriekp_plan` 
-                WHERE id_plan = ' . (int)$id_plan;
-        
-        return Db::getInstance()->getRow($sql);
-    }
+        $subscription = new Subscription();
+        $subscription->id_order = $id_order;
+        $subscription->id_customer = (int) $customer->id;
+        $subscription->id_product = $plan['id_product'] ? (int) $plan['id_product'] : null;
+        $subscription->id_product_attribute = $plan['id_product_attribute'] ? (int) $plan['id_product_attribute'] : null;
+        $subscription->status = 'active';
 
-    /**
-     * Enviar email de confirmación de suscripción
-     */
-    private function sendSubscriptionConfirmationEmail($subscription, $customer, $order)
-    {
-        $payments = $subscription->getPayments();
-        
-        // Preparar la lista de pagos para el email
-        $payments_list = '';
-        foreach ($payments as $payment) {
-            $payments_list .= '- ' . Tools::displayPrice($payment['amount']) . ' - Vencimiento: ' . Tools::displayDate($payment['due_date']) . "\n";
+        if (!$subscription->add() || !$subscription->createPayments($schedule)) {
+            throw new Exception('no se pudieron guardar las cuotas en la base de datos');
         }
 
-        $templateVars = array(
-            '{firstname}' => $customer->firstname,
-            '{lastname}' => $customer->lastname,
-            '{email}' => $customer->email,
-            '{order_reference}' => $order->reference,
-            '{order_total}' => Tools::displayPrice($subscription->getTotalAmount()),
-            '{payments_list}' => $payments_list,
-            '{bank_owner}' => Configuration::get('PAGOSUSCRIEKP_BANK_OWNER'),
-            '{bank_details}' => Configuration::get('PAGOSUSCRIEKP_BANK_DETAILS'),
-            '{bank_address}' => Configuration::get('PAGOSUSCRIEKP_BANK_ADDRESS'),
-        );
+        $this->sendConfirmationEmail($subscription, $customer, new Order($id_order));
+    }
 
-        return Mail::Send(
-            (int)$order->id_lang,
+    private function sendConfirmationEmail($subscription, $customer, $order)
+    {
+        $text = '';
+        $html = '';
+        $cell = '<td style="padding: 12px; border-bottom: 1px solid #dddddd;">';
+        foreach ($subscription->getPayments() as $payment) {
+            $amount = PagosuscriekpHelper::formatPrice($payment['amount'], $order->id_currency);
+            $date = PagosuscriekpHelper::formatDate($payment['due_date']);
+            $text .= '- ' . $amount . ' - Vencimiento: ' . $date . "\n";
+            $html .= '<tr>' . $cell . 'Pago ' . (int) $payment['installment_number'] . '</td>'
+                . $cell . '<strong>' . $amount . '</strong></td>'
+                . $cell . $date . '</td></tr>';
+        }
+
+        PagosuscriekpHelper::sendMail(
             'subscription_confirmation',
             $this->module->l('Confirmación de tu suscripción', 'validation'),
-            $templateVars,
-            $customer->email,
-            $customer->firstname . ' ' . $customer->lastname,
-            null,
-            null,
-            null,
-            null,
-            dirname(__FILE__) . '/../../mails/',
-            false,
-            (int)$order->id_shop
+            array_merge(PagosuscriekpHelper::bankVars(), array(
+                '{email}' => $customer->email,
+                '{order_total}' => PagosuscriekpHelper::formatPrice($subscription->getTotalAmount(), $order->id_currency),
+                '{payments_list}' => $text,
+                '{payments_list_html}' => $html,
+            )),
+            $customer,
+            $order
         );
     }
 }
